@@ -1,0 +1,211 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lantern Hollow — The Sunken Maze</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; height: 100%; overflow: hidden;
+    background: #04181a;
+    color: #eaf6f0;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  #app {
+    display: flex; gap: 12px; padding: 12px;
+    width: 100vw; height: 100vh; max-width: 1280px; max-height: 800px;
+    margin: 0 auto;
+  }
+  /* ---------- stage (maze canvas + message strip) ---------- */
+  #stageColumn { display: flex; flex-direction: column; gap: 10px; flex: 1 1 auto; min-width: 0; }
+  #stage { position: relative; flex: 0 0 auto; }
+  #gameCanvas {
+    display: block; width: 100%; height: auto;
+    border-radius: 14px; border: 2px solid #1d4a44;
+    box-shadow: 0 10px 34px rgba(0,0,0,0.55);
+    cursor: pointer; touch-action: none;
+  }
+  #messageBar {
+    display: flex; align-items: center; gap: 12px;
+    background: #0a2c2e; border: 2px solid #1d4a44; border-radius: 12px;
+    padding: 10px 14px; min-height: 76px;
+  }
+  #messageWrap { flex: 1 1 auto; min-width: 0; }
+  #message { font-size: 20px; font-weight: 800; line-height: 1.25; color: #fff3c4; }
+  #controlsHint { font-size: 13.5px; color: #9fc4b8; margin-top: 3px; line-height: 1.35; }
+  .barButtons { display: flex; gap: 8px; flex: 0 0 auto; }
+  /* ---------- overlay panels ---------- */
+  #overlay {
+    position: absolute; inset: 0; display: none;
+    align-items: center; justify-content: center;
+    background: rgba(3, 16, 18, 0.55); border-radius: 14px;
+  }
+  #overlay.visible { display: flex; }
+  #overlayPanel {
+    width: min(560px, 92%); text-align: center;
+    background: rgba(8, 38, 40, 0.96);
+    border: 3px solid #ffd166; border-radius: 18px;
+    padding: 26px 34px 24px;
+    box-shadow: 0 18px 50px rgba(0,0,0,0.65);
+  }
+  #overlayKicker { font-size: 14px; font-weight: 800; letter-spacing: 3px; color: #9be7ff; }
+  #overlayTitle { font-size: 46px; font-weight: 900; margin: 4px 0 2px; color: #fff3c4; line-height: 1.05; }
+  #overlayBody { font-size: 17px; line-height: 1.5; color: #d7efe4; margin: 10px 0 16px; }
+  #overlayBody b { color: #ffd166; }
+  #overlayBody .shardWord { color: #9be7ff; font-weight: 800; }
+  #overlayStats { display: none; justify-content: center; gap: 26px; margin: 6px 0 14px; }
+  #overlayStats .stat { text-align: center; }
+  #overlayStats .statValue { font-size: 32px; font-weight: 900; color: #fff3c4; }
+  #overlayStats .statLabel { font-size: 12px; font-weight: 800; letter-spacing: 1.5px; color: #9fc4b8; }
+  #overlayStars { display: none; font-size: 40px; letter-spacing: 8px; color: #ffd166; margin-bottom: 8px; }
+  #overlayButtons { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+  /* ---------- buttons ---------- */
+  button {
+    font: inherit; cursor: pointer; border-radius: 10px;
+    border: 2px solid #2e6b5e; background: #0e3a3a; color: #eaf6f0;
+    padding: 9px 14px; font-size: 15px; font-weight: 700;
+    transition: background 0.12s, transform 0.06s;
+  }
+  button:hover { background: #155048; }
+  button:active { transform: translateY(1px); }
+  button:disabled { opacity: 0.42; cursor: default; transform: none; }
+  button.primary {
+    background: #ffd166; border-color: #fff3c4; color: #4a2f04;
+    font-size: 19px; font-weight: 900; padding: 12px 30px;
+  }
+  button.primary:hover { background: #ffe08a; }
+  button.selected { background: #ffd166; border-color: #fff3c4; color: #4a2f04; }
+  button .key {
+    display: inline-block; background: rgba(0,0,0,0.32); border-radius: 5px;
+    padding: 0 6px; margin-left: 6px; font-size: 12px; font-weight: 800;
+  }
+  /* ---------- HUD ---------- */
+  #hud {
+    flex: 0 0 352px; display: flex; flex-direction: column; gap: 8px;
+    background: #0a2c2e; border: 2px solid #1d4a44; border-radius: 14px;
+    padding: 12px 14px 10px; overflow: hidden;
+  }
+  #hudTitle { font-size: 28px; font-weight: 900; line-height: 1.05; color: #fff3c4; }
+  #hudSubtitle { font-size: 14px; font-weight: 700; color: #9be7ff; letter-spacing: 1.6px; margin-top: 2px; }
+  #statGrid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .statCard {
+    background: #07201f; border: 2px solid #1d4a44; border-radius: 10px;
+    padding: 6px 12px 7px;
+  }
+  .statCard .label { font-size: 12px; font-weight: 800; letter-spacing: 1.6px; color: #9fc4b8; }
+  .statCard .value { font-size: 27px; font-weight: 900; line-height: 1.1; color: #ffffff; }
+  .statCard .value small { font-size: 16px; color: #9fc4b8; font-weight: 800; }
+  #statShardsCard .value { color: #9be7ff; }
+  #oilRow { background: #07201f; border: 2px solid #1d4a44; border-radius: 10px; padding: 7px 12px 10px; }
+  #oilHeader { display: flex; justify-content: space-between; align-items: baseline; }
+  #oilHeader .label { font-size: 12px; font-weight: 800; letter-spacing: 1.6px; color: #9fc4b8; }
+  #oilText { font-size: 17px; font-weight: 900; color: #ffd166; }
+  #oilTrack { height: 14px; border-radius: 7px; background: #123a3a; margin-top: 5px; overflow: hidden; }
+  #oilFill {
+    height: 100%; width: 100%; border-radius: 7px;
+    background: linear-gradient(90deg, #f4a259, #ffd166);
+    transition: width 0.25s linear;
+  }
+  #oilFill.low { background: linear-gradient(90deg, #e4572e, #ff7b72); }
+  .hudLabel { font-size: 12px; font-weight: 800; letter-spacing: 1.8px; color: #9fc4b8; }
+  #minimap {
+    display: block; width: 100%; height: auto;
+    border: 2px solid #1d4a44; border-radius: 10px; background: #07201f;
+  }
+  #toolRow, #difficultyRow { display: flex; gap: 8px; }
+  #toolRow button, #difficultyRow button { flex: 1 1 0; padding: 6px 4px; font-size: 14.5px; }
+  #legend {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 2px 12px;
+    font-size: 12.5px; color: #cfe8dc; line-height: 1.4;
+    background: #07201f; border: 2px solid #1d4a44; border-radius: 10px;
+    padding: 7px 12px;
+  }
+  .dot { display: inline-block; width: 11px; height: 11px; border-radius: 50%; margin-right: 6px; vertical-align: -1px; }
+  #bestLine { font-size: 13.5px; color: #9fc4b8; font-weight: 700; text-align: center; }
+  #bestLine b { color: #ffd166; }
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="stageColumn">
+    <div id="stage">
+      <canvas id="gameCanvas" width="892" height="648"
+        aria-label="Lantern Hollow maze. Use WASD or arrow keys to walk, or click a corridor to walk there."></canvas>
+      <div id="overlay">
+        <div id="overlayPanel">
+          <div id="overlayKicker">A LANTERN-KEEPER'S ERRAND</div>
+          <div id="overlayTitle">Lantern Hollow</div>
+          <div id="overlayStars"></div>
+          <div id="overlayBody"></div>
+          <div id="overlayStats"></div>
+          <div id="overlayButtons"></div>
+        </div>
+      </div>
+    </div>
+    <div id="messageBar">
+      <div id="messageWrap">
+        <div id="message">Gather the moon shards, then reach the golden EXIT.</div>
+        <div id="controlsHint">
+          <b>WASD / arrows</b> walk &nbsp;·&nbsp; <b>click</b> a corridor to walk there &nbsp;·&nbsp;
+          <b>Space</b> flare &nbsp;·&nbsp; <b>C</b> chalk &nbsp;·&nbsp; <b>Q</b> compass &nbsp;·&nbsp;
+          <b>P</b> pause &nbsp;·&nbsp; <b>R</b> restart &nbsp;·&nbsp; <b>M</b> mute
+        </div>
+      </div>
+      <div class="barButtons">
+        <button id="pauseButton" type="button">Pause</button>
+        <button id="restartButton" type="button">Restart</button>
+        <button id="muteButton" type="button">Sound: on</button>
+      </div>
+    </div>
+  </div>
+
+  <aside id="hud">
+    <div>
+      <div id="hudTitle">Lantern Hollow</div>
+      <div id="hudSubtitle">THE SUNKEN MAZE</div>
+    </div>
+    <div id="statGrid">
+      <div class="statCard"><div class="label">TIME</div><div class="value" id="statTime">0:00</div></div>
+      <div class="statCard"><div class="label">STEPS</div><div class="value" id="statSteps">0</div></div>
+      <div class="statCard" id="statShardsCard"><div class="label">MOON SHARDS</div><div class="value" id="statShards">0<small> / 3</small></div></div>
+      <div class="statCard"><div class="label">LEVEL</div><div class="value" id="statLevel">1</div></div>
+    </div>
+    <div id="oilRow">
+      <div id="oilHeader"><span class="label">LANTERN OIL</span><span id="oilText">100%</span></div>
+      <div id="oilTrack"><div id="oilFill"></div></div>
+    </div>
+    <div>
+      <div class="hudLabel">MAP — FILLS AS YOU EXPLORE</div>
+      <canvas id="minimap" width="324" height="166" aria-label="Explored map"></canvas>
+    </div>
+    <div>
+      <div class="hudLabel">TOOLS</div>
+      <div id="toolRow">
+        <button id="flareButton" type="button">Flare <span id="flareCount">×3</span><span class="key">Space</span></button>
+        <button id="chalkButton" type="button">Chalk <span id="chalkCount">×10</span><span class="key">C</span></button>
+        <button id="compassButton" type="button">Compass<span class="key">Q</span></button>
+      </div>
+    </div>
+    <div>
+      <div class="hudLabel">DIFFICULTY</div>
+      <div id="difficultyRow">
+        <button type="button" data-difficulty="easy">Easy</button>
+        <button type="button" data-difficulty="medium">Medium</button>
+        <button type="button" data-difficulty="hard">Hard</button>
+      </div>
+    </div>
+    <div id="legend">
+      <div><span class="dot" style="background:#ffd166"></span>Golden EXIT portal</div>
+      <div><span class="dot" style="background:#9be7ff"></span>Moon shard — collect all</div>
+      <div><span class="dot" style="background:#e56aa0"></span>Thorn mire: +5s, slow</div>
+      <div><span class="dot" style="background:#7fd4ff"></span>Wisp: sends you back +10s</div>
+      <div><span class="dot" style="background:#f4a259"></span>Oil drop: refills lantern</div>
+      <div><span class="dot" style="background:#57a773"></span>Checkpoint lantern post</div>
+    </div>
+    <div id="bestLine">Best time: <b>—</b></div>
+  </aside>
+</div>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
